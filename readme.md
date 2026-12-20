@@ -2,6 +2,10 @@
 
 <p align="center"><img src="https://raw.githubusercontent.com/Acode-Foundation/acode-ai-agent/main/assets/banner.png" alt="Acode AI Agent: a coding agent in an Acode tab" width="100%"></p>
 
+# What's different in this fork?
+
+Added per-model settings for custom endpoints and subagent settings.
+
 A coding agent for [Acode](https://acode.app). It opens as an editor tab, reads and edits your project, searches the web, and runs shell commands on Terminal-backed folders. You connect your own model provider.
 
 The agent core comes from [Pi](https://github.com/earendil-works/pi) (`@earendil-works/pi-durable` and `@earendil-works/pi-ai` 1.8.0): providers, durable sessions, compaction, queues, retries, and the `read`, `write`, `edit` and `bash` tools. This plugin adds the Acode side: the editor UI, the workspace sandbox, approvals, and everything needed to run in an Android WebView without Node.
