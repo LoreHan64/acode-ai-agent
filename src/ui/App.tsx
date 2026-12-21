@@ -82,6 +82,7 @@ import { AgentIcon } from "./AgentIcon";
 import { useSponsor } from "./useSponsor";
 import { SponsoredCard, SponsorOptIn } from "./SponsoredCard";
 import { SponsorSettings } from "./SponsorSettings";
+import { ContextUsagePopover } from "./ContextUsagePopover";
 
 type Props = {
   controller: AgentController;
@@ -111,6 +112,7 @@ export function App({ controller, isTabActive, onActiveChatChange, inbox }: Prop
   const [loadingEarlier, setLoadingEarlier] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
   const [composing, setComposing] = useState(false);
+  const [contextAnchor, setContextAnchor] = useState<HTMLElement | null>(null);
   const composerRef = useRef<ComposerHandle>(null);
   const shellRef = useRef<HTMLDivElement>(null);
   // File rows use Acode's own (or the icon theme's) file icons inside the tab's shadow root.
@@ -197,6 +199,20 @@ export function App({ controller, isTabActive, onActiveChatChange, inbox }: Prop
     composing,
   );
   useEffect(() => setEditing(undefined), [state.activeChatId]);
+  useEffect(() => setContextAnchor(null), [state.activeChatId]);
+  const anySheetOpen = Boolean(
+    settingsOpen ||
+    piSettingsOpen ||
+    configView ||
+    chatsOpen ||
+    commandPanel ||
+    treeMode ||
+    preview ||
+    tasksOpen,
+  );
+  useEffect(() => {
+    if (anySheetOpen) setContextAnchor(null);
+  }, [anySheetOpen]);
 
   const send = useCallback(
     async (draft: ComposerDraft, mode: "steer" | "followUp" = "steer") => {
@@ -781,6 +797,8 @@ export function App({ controller, isTabActive, onActiveChatChange, inbox }: Prop
           commands={state.commands}
           autocompleteMaxVisible={state.settings.autocompleteMaxVisible}
           onOpenConfig={() => setConfigView("main")}
+          contextExpanded={Boolean(contextAnchor)}
+          onContextMeterClick={(anchor) => setContextAnchor((current) => (current ? null : anchor))}
           usage={state.usage}
           contextTokens={state.contextTokens}
           contextWindow={state.model?.contextWindow}
@@ -861,6 +879,22 @@ export function App({ controller, isTabActive, onActiveChatChange, inbox }: Prop
           onClose={() => setTreeMode(null)}
           onError={showToast}
           onRestorePrompt={(text) => composerRef.current?.setText(text)}
+        />
+      )}
+      {contextAnchor && (
+        <ContextUsagePopover
+          anchor={contextAnchor}
+          usage={state.usage}
+          contextTokens={state.contextTokens}
+          contextWindow={state.model?.contextWindow ?? 0}
+          canCompact={state.messages.length > 0 && !running && !state.compacting && !state.recovery}
+          onCompact={() => {
+            setContextAnchor(null);
+            void controller
+              .executeSlashCommand("compact", "")
+              .catch((error) => showToast(error instanceof Error ? error.message : String(error)));
+          }}
+          onClose={() => setContextAnchor(null)}
         />
       )}
       {preview && <AttachmentPreviewSheet file={preview} onClose={() => setPreview(null)} />}

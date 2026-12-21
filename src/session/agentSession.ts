@@ -5,6 +5,7 @@ import { estimateContextTokens } from "@earendil-works/pi-ai/utils/estimate";
 import { obj, opt, str } from "@earendil-works/pi-schema";
 import { diffLines } from "diff";
 import {
+  AssistantEntry,
   createRegistry,
   defineDoc,
   defineExtension,
@@ -13,6 +14,7 @@ import {
   Harness,
   hook,
   ToolTask,
+  UsageDoc,
   UserEntry,
   type Conversation,
   type ConversationId,
@@ -40,6 +42,7 @@ import { ASK_TOOL_NAME } from "../ask/types";
 import { parseQuestions, validateQuestionnaire } from "../ask/validate";
 import { systemPromptSections } from "../context/contextBuilder";
 import { Signal } from "../core/events";
+import { summarizeChatUsage, type ChatUsage } from "../core/usage";
 import type { ExtensionRegistry } from "../core/extensionRegistry";
 import { browserImageProcessor } from "../platform/readImageProcessor";
 import { resourceSlashCommands, type SlashCommand } from "../core/slashCommands";
@@ -127,7 +130,7 @@ export type AgentSessionSnapshot = {
   queued: QueuedPrompt[];
   isRunning: boolean;
   compacting: boolean;
-  usage: { tokens: number; cost: number };
+  usage: ChatUsage;
   contextTokens: number;
   commands: SlashCommand[];
   tasks: Task[];
@@ -209,7 +212,7 @@ export class AgentSession {
   /** Line counts per run, computed when the snapshots change rather than on every publish. */
   #editSummary: Record<string, RunEditSummary> = {};
   /** Usage of every conversation in the chat, subagents included. */
-  #chatUsage?: { tokens: number; cost: number };
+  #chatUsage = new Map<number, { subagent: boolean; usage: UsageState | undefined }>();
   /** Live views of running subagents, for their progress line under the call. */
   #children = new Map<number, ConversationFeed | undefined>();
   #persistTasks: Promise<void> = Promise.resolve();
@@ -1064,7 +1067,21 @@ export class AgentSession {
     const live = view?.docs["pi.live"] as unknown as LiveState | undefined;
     const inbox = view?.docs["pi.inbox"] as unknown as InboxState | undefined;
     const usage = view?.docs["pi.usage"] as unknown as UsageState | undefined;
+    if (view && this.#conversation)
+      this.#chatUsage.set(this.#conversation.id, { subagent: false, usage });
+    for (const [id, child] of this.#children) {
+      if (!child) continue;
+      this.#chatUsage.set(id, {
+        subagent: true,
+        usage: child.value.docs["pi.usage"] as unknown as UsageState | undefined,
+      });
+    }
     const entries = view?.entries ?? [];
+    const hasEarlier = view?.hasEarlier ?? false;
+    const turns = hasEarlier ? 0 : entries.filter((entry) => entry.kind === UserEntry.kind).length;
+    const steps = hasEarlier
+      ? 0
+      : entries.filter((entry) => entry.kind === AssistantEntry.kind).length;
     const messages = transcriptFromEntries(entries, this.#stopped);
     this.#refreshContextTokens();
     // Interrupted work stays in pi.live, but nothing runs until the user resumes it.
@@ -1089,7 +1106,7 @@ export class AgentSession {
       ),
       isRunning: running || (!paused && Boolean(live?.compactions?.some((item) => item.blocking))),
       compacting,
-      usage: this.#chatUsage ?? totalUsage(usage),
+      usage: summarizeChatUsage(this.#chatUsage.values(), turns, steps),
       contextTokens: this.#contextTokens,
       commands: resourceSlashCommands(this.#resources, settings),
       tasks: this.#tasks.list(),
@@ -1104,7 +1121,7 @@ export class AgentSession {
             }
           : undefined,
       chatAutoCompaction: this.#meta.autoCompaction,
-      hasEarlier: view?.hasEarlier ?? false,
+      hasEarlier,
       failure:
         running || paused
           ? undefined
@@ -1225,8 +1242,25 @@ export class AgentSession {
   }
 
   async #refreshUsage(): Promise<void> {
-    const usage = await this.#harness?.usage(context);
-    if (usage) this.#chatUsage = totalUsage(usage);
+    const harness = this.#harness;
+    if (!harness) return;
+    const usage = await harness.commit(async (tx) => {
+      const next = new Map<number, { subagent: boolean; usage: UsageState | undefined }>();
+      let cursor: Parameters<typeof tx.scanConversations>[2];
+      do {
+        const page = await tx.scanConversations({}, 200, cursor);
+        for (const record of page.items) {
+          const doc = await tx.doc(UsageDoc, record.id);
+          next.set(record.id, {
+            subagent: Boolean(record.owner),
+            usage: JSON.parse(JSON.stringify(doc)) as UsageState,
+          });
+        }
+        cursor = page.next;
+      } while (cursor);
+      return next;
+    }, context);
+    this.#chatUsage = usage;
   }
 
   /** A file's current content: `null` when it does not exist, `undefined` when unreadable. */
@@ -1327,18 +1361,6 @@ function harnessSettings(settings: () => AgentSettings): HarnessSettings {
       return settings().followUpMode;
     },
   };
-}
-
-function totalUsage(usage: UsageState | undefined): { tokens: number; cost: number } {
-  let tokens = 0;
-  let cost = 0;
-  for (const bucket of [usage?.models ?? {}, usage?.tools ?? {}]) {
-    for (const item of Object.values(bucket)) {
-      tokens += item.totalTokens ?? 0;
-      cost += item.cost?.total ?? 0;
-    }
-  }
-  return { tokens, cost };
 }
 
 /** A provider failure the user should see: the newest answer after the newest prompt failed. */

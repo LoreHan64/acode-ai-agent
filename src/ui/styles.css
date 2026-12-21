@@ -3757,10 +3757,13 @@ span.file-glyph.file {
   white-space: nowrap;
 }
 .context-meter {
+  position: relative;
   width: 18px;
   height: 18px;
   flex: none;
+  padding: 0;
   border-radius: 50%;
+  cursor: pointer;
   box-shadow: 0 0 0 1px var(--line) inset;
   background:
     radial-gradient(circle at center, var(--surface) 58%, transparent 60%),
@@ -3769,6 +3772,11 @@ span.file-glyph.file {
       color-mix(in srgb, var(--muted) 18%, transparent) 0
     );
   color: var(--muted);
+}
+.context-meter::before {
+  content: "";
+  position: absolute;
+  inset: -8px -4px;
 }
 .context-meter.warn {
   color: #d4a017;
@@ -5270,4 +5278,49 @@ label.project-select:hover {
     background: none;
     -webkit-text-fill-color: currentColor;
   }
+}
+
+.agent-shell .usage-pop {
+  position: absolute;
+  z-index: 10;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--bg);
+  color: var(--fg);
+  box-shadow: 0 6px 18px #0003;
+  font-size: 13px;
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+}
+.agent-shell .usage-pop > :is(div, b) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, auto);
+  align-items: baseline;
+  gap: 4px 12px;
+  padding: 3px 0;
+}
+.agent-shell .usage-pop > :is(div, b) > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.agent-shell .usage-pop > :is(div, b) > span:first-child {
+  color: var(--muted);
+}
+.agent-shell .usage-pop > :is(div, b) > span:nth-child(2) {
+  text-align: right;
+}
+.agent-shell .usage-pop > button:last-child {
+  display: block;
+  width: 100%;
+  margin-top: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--accent) 15%, transparent);
+  color: var(--accent);
+  font-weight: 600;
+  cursor: pointer;
 }

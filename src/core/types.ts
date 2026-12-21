@@ -11,6 +11,7 @@ import type { QueueMode } from "@earendil-works/pi-durable";
 import type { QuestionnairePrompt } from "../ask/types";
 import type { PermissionMode } from "./schema";
 import type { SlashCommand } from "./slashCommands";
+import type { ChatUsage } from "./usage";
 import type { CustomEndpoint } from "../providers/customEndpoints";
 import type { Task } from "../tasks/types";
 
@@ -217,7 +218,7 @@ export type PublicAgentState = {
   models: Model<any>[];
   /** App settings, with the active chat's own provider, model, and thinking level. */
   settings: AgentSettings;
-  usage: { tokens: number; cost: number };
+  usage: ChatUsage;
   contextTokens: number;
   /** Explicit notice when a model choice changed or invalidated the selected thinking level. */
   modelNotice?: string;

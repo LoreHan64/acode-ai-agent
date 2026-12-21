@@ -88,6 +88,8 @@ type Props = {
   usage: { tokens: number; cost: number };
   contextTokens: number;
   contextWindow?: number;
+  contextExpanded: boolean;
+  onContextMeterClick: (anchor: HTMLElement) => void;
   queued: QueuedPrompt[];
   onFocusComposer: () => void;
   onDraftChange?: (hasDraft: boolean) => void;
@@ -669,11 +671,15 @@ export function Composer(props: ComposerProps) {
               <span class="model">{props.modelName}</span>
             </button>
             {props.contextWindow ? (
-              <span
+              <button
                 class={`context-meter${used >= 90 ? " danger" : used >= 70 ? " warn" : ""}`}
+                type="button"
                 style={{ "--used": `${used}%` } as Record<string, string>}
                 title={`${formatTokens(props.contextTokens)} of ${formatTokens(props.contextWindow)}`}
                 aria-label="Context window"
+                aria-expanded={props.contextExpanded}
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={(event) => props.onContextMeterClick(event.currentTarget)}
               />
             ) : null}
             {showStop ? (
