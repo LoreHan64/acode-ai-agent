@@ -140,7 +140,7 @@ export function ContextUsagePopover({
     const rate = hit(cacheHitRate(stats.subagents));
     rows.push(
       row(
-        stats.count > 0 ? `Subagents (${stats.count})` : "Subagents",
+        `Subagents (${stats.count})`,
         tok(stats.subagents.totalTokens) + (rate !== undefined ? ` · ${rate}` : ""),
       ),
     );

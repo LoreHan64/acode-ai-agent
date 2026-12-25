@@ -1,6 +1,5 @@
 import type { ModelThinkingLevel } from "@earendil-works/pi-ai";
 import type { ModelSelection, SubagentModelConfig } from "../core/types";
-import { modelAllowsTools } from "../providers/customEndpoints";
 import type { ProviderRegistry } from "../providers/providerRegistry";
 import { resolveThinkingSelection, thinkingLevelLabel } from "../providers/thinkingLevels";
 import type { SubagentModelResolution } from "./subagents";
@@ -32,6 +31,5 @@ export async function resolveSubagentModel(
     modelId: model.id,
     thinkingLevel: resolution.level,
     ...(resolution.kind === "auto" ? { thinkingNotice: resolution.notice } : {}),
-    supportsTools: modelAllowsTools(model),
   };
 }

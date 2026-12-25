@@ -30,7 +30,6 @@ test("subagent model resolution keeps inheritance and clamps its thinking level"
     providerId: faux.provider.id,
     modelId: "reasoner",
     thinkingLevel: "low",
-    supportsTools: true,
   });
   expect(
     await resolveSubagentModel(
@@ -42,7 +41,6 @@ test("subagent model resolution keeps inheritance and clamps its thinking level"
     providerId: faux.provider.id,
     modelId: "reasoner",
     thinkingLevel: "high",
-    supportsTools: true,
   });
 });
 
@@ -188,7 +186,6 @@ test("a child created during model resolution is reused on the second lookup", a
         providerId: "refreshed-provider",
         modelId: "refreshed-model",
         thinkingLevel: "low",
-        supportsTools: false,
       };
     },
   );
@@ -222,51 +219,6 @@ test("a child created during model resolution is reused on the second lookup", a
     thinkingLevel: "high",
     agent: "general",
     task: "Do the task.",
-  });
-});
-
-test("subagent model resolution reports tool-disabled overrides", async () => {
-  const endpoint = finalizeCustomEndpoint(
-    {
-      name: "Worker",
-      baseUrl: "https://worker.example/v1",
-      models: "no-tools-model",
-      modelOverrides: {
-        "no-tools-model": { toolCalling: "disabled" },
-        "tools-model": { toolCalling: "enabled" },
-      },
-    },
-    [],
-  );
-  const registry = new ProviderRegistry(
-    new PortableCredentialStore(null),
-    undefined,
-    undefined,
-    () => [endpoint],
-  );
-  expect(
-    await resolveSubagentModel(
-      { providerId: endpoint.id, modelId: "no-tools-model" },
-      { thinkingLevel: "medium" },
-      registry,
-    ),
-  ).toEqual({
-    providerId: endpoint.id,
-    modelId: "no-tools-model",
-    thinkingLevel: "medium",
-    supportsTools: false,
-  });
-  expect(
-    await resolveSubagentModel(
-      { providerId: endpoint.id, modelId: "tools-model" },
-      { thinkingLevel: "medium" },
-      registry,
-    ),
-  ).toEqual({
-    providerId: endpoint.id,
-    modelId: "tools-model",
-    thinkingLevel: "medium",
-    supportsTools: true,
   });
 });
 
@@ -316,7 +268,6 @@ test("subagent model resolution rejects stale explicit and inherited thinking le
     providerId: endpoint.id,
     modelId: "sole-model",
     thinkingLevel: "high",
-    supportsTools: true,
   });
   expect(auto?.thinkingNotice).toBe(
     "Thinking level Off is not supported by sole-model. High is the only supported level, so it was selected.",
@@ -332,20 +283,18 @@ test("subagent model resolution rejects stale explicit and inherited thinking le
   );
 });
 
-test("creating a subagent applies its configured tool support and thinking notice", async () => {
+test("creating a subagent applies its configured model and thinking notice", async () => {
   const resolutions: Record<string, SubagentModelResolution> = {
     explore: {
       providerId: "worker",
-      modelId: "no-tools-model",
+      modelId: "sole-model",
       thinkingLevel: "high",
-      supportsTools: false,
       thinkingNotice: "Thinking level Off was replaced by High.",
     },
     general: {
       providerId: "worker",
-      modelId: "tools-model",
+      modelId: "general-model",
       thinkingLevel: "medium",
-      supportsTools: true,
     },
   };
   const tool = createSubagentTool(
@@ -390,14 +339,13 @@ test("creating a subagent applies its configured tool support and thinking notic
   }
   expect(states).toEqual([
     {
-      model: { provider: "worker", modelId: "no-tools-model" },
+      model: { provider: "worker", modelId: "sole-model" },
       thinkingLevel: "high",
-      modelTools: [],
       tools: [],
       instructions: expect.any(String),
     },
     {
-      model: { provider: "worker", modelId: "tools-model" },
+      model: { provider: "worker", modelId: "general-model" },
       thinkingLevel: "medium",
       tools: [],
       instructions: expect.any(String),

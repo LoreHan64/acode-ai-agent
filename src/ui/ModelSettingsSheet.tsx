@@ -8,7 +8,6 @@ import {
   MAX_MODEL_ALIAS_LENGTH,
   MAX_TOKEN_COUNT,
   MODEL_THINKING_LEVELS,
-  modelOverrideError,
   type CustomModelOverride,
 } from "../providers/customEndpoints";
 import { thinkingLevelLabel } from "../providers/thinkingLevels";
@@ -33,7 +32,7 @@ function parseTokenField(raw: string, label: string): { value?: number; error?: 
   if (!trimmed) return {};
   if (!/^\d+$/.test(trimmed)) return { error: `${label} must be a whole number.` };
   const value = Number(trimmed);
-  if (!Number.isSafeInteger(value) || value <= 0 || value > MAX_TOKEN_COUNT)
+  if (value <= 0 || value > MAX_TOKEN_COUNT)
     return { error: `${label} must be a positive whole number up to ${MAX_TOKEN_COUNT}.` };
   return { value };
 }
@@ -136,14 +135,6 @@ export function ModelSettingsSheet({
     if (alias.trim()) next.displayName = alias.trim();
     if (context.value !== undefined) next.contextWindow = context.value;
     if (levels?.length) next.supportedThinkingLevels = levels;
-    // Fields without controls here keep whatever was saved before.
-    if (override?.vision !== undefined) next.vision = override.vision;
-    if (override?.toolCalling !== undefined) next.toolCalling = override.toolCalling;
-    const validation = modelOverrideError(next);
-    if (validation) {
-      setSaveError(validation);
-      return;
-    }
     setBusy(true);
     setSaveError("");
     try {

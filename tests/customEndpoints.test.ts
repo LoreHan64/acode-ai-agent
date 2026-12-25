@@ -16,7 +16,6 @@ import {
   LOCAL_OPENAI_COMPAT,
   MAX_MODEL_ALIAS_LENGTH,
   MAX_TOKEN_COUNT,
-  modelAllowsTools,
   modelOverrideError,
   modelsUrl,
   normalizeOpenAIBaseUrl,
@@ -227,8 +226,6 @@ test("parses per-model overrides and drops invalid or legacy fields", () => {
       displayName: "Local Coder",
       contextWindow: 200_000,
       supportedThinkingLevels: ["low", "high"],
-      vision: "disabled",
-      toolCalling: "enabled",
     },
     "extremely-long": { displayName: "x".repeat(MAX_MODEL_ALIAS_LENGTH) },
     conflicting: { contextWindow: 100_000 },
@@ -309,8 +306,6 @@ test("sanitizes persisted model overrides and preserves legacy endpoints without
           displayName: "Llama",
           contextWindow: 64_000,
           supportedThinkingLevels: ["low", "high"],
-          vision: "enabled",
-          toolCalling: "disabled",
         },
       },
     },
@@ -358,8 +353,6 @@ test("ignores legacy maxTokens overrides while preserving other fields and defau
       displayName: "Legacy Alias",
       contextWindow: 64_000,
       supportedThinkingLevels: ["low", "high"],
-      vision: "enabled",
-      toolCalling: "disabled",
     },
   });
   const model = customEndpointModel(endpoint!, "legacy-model");
@@ -367,8 +360,7 @@ test("ignores legacy maxTokens overrides while preserving other fields and defau
     name: "Legacy Alias",
     contextWindow: 64_000,
     maxTokens: DEFAULT_MAX_TOKENS,
-    input: ["text", "image"],
-    supportsTools: false,
+    input: ["text"],
   });
 });
 
@@ -384,8 +376,6 @@ test("finalize preserves model overrides unless the draft replaces or clears the
           displayName: "Model A",
           contextWindow: 256_000,
           supportedThinkingLevels: ["low", "high"],
-          vision: "disabled",
-          toolCalling: "disabled",
         },
       },
     },
@@ -397,8 +387,6 @@ test("finalize preserves model overrides unless the draft replaces or clears the
       displayName: "Model A",
       contextWindow: 256_000,
       supportedThinkingLevels: ["low", "high"],
-      vision: "disabled",
-      toolCalling: "disabled",
     },
   });
   const renamed = finalizeCustomEndpoint({ ...first, name: "Renamed" }, [first]);
@@ -421,8 +409,6 @@ test("builds custom endpoint models with exact per-model overrides and sparse th
           displayName: "Reasoner Alias",
           contextWindow: 256_000,
           supportedThinkingLevels: ["low", "high", "xhigh"],
-          vision: "enabled",
-          toolCalling: "disabled",
         },
         minimal: {
           supportedThinkingLevels: ["off"],
@@ -439,13 +425,10 @@ test("builds custom endpoint models with exact per-model overrides and sparse th
     contextWindow: 256_000,
     maxTokens: DEFAULT_MAX_TOKENS,
     reasoning: true,
-    input: ["text", "image"],
-    inputModalitiesKnown: true,
-    supportsTools: false,
+    input: ["text"],
     compat: { ...LOCAL_OPENAI_COMPAT, supportsReasoningEffort: true },
   });
   expect(getSupportedThinkingLevels(reasoner)).toEqual(["low", "high", "xhigh"]);
-  expect(modelAllowsTools(reasoner)).toBe(false);
 
   const minimal = customEndpointModel(endpoint, "minimal");
   expect(minimal).toMatchObject({
@@ -456,11 +439,8 @@ test("builds custom endpoint models with exact per-model overrides and sparse th
     reasoning: false,
     input: ["text"],
     compat: LOCAL_OPENAI_COMPAT,
-    supportsTools: true,
   });
-  expect(minimal).not.toHaveProperty("inputModalitiesKnown");
   expect(getSupportedThinkingLevels(minimal)).toEqual(["off"]);
-  expect(modelAllowsTools(minimal)).toBe(true);
 
   const plain = customEndpointModel(endpoint, "plain");
   expect(plain).toMatchObject({
@@ -471,51 +451,9 @@ test("builds custom endpoint models with exact per-model overrides and sparse th
     reasoning: true,
     input: ["text"],
     compat: LOCAL_OPENAI_COMPAT,
-    supportsTools: true,
   });
   expect(getSupportedThinkingLevels(plain)).toEqual(["off", "minimal", "low", "medium", "high"]);
   expect(endpoint.modelOverrides).not.toHaveProperty("reason");
-  expect(modelAllowsTools(undefined)).toBe(true);
-});
-
-test("vision and tool overrides inherit endpoint defaults unless explicitly set", () => {
-  const endpoint = finalizeCustomEndpoint(
-    {
-      name: "Visual",
-      baseUrl: "http://192.168.1.10:8080/v1",
-      models: "disabled\ninherited\nenabled",
-      vision: true,
-      reasoning: false,
-      modelOverrides: {
-        disabled: { vision: "disabled", toolCalling: "disabled" },
-        inherited: { vision: "inherit", toolCalling: "inherit" },
-      },
-    },
-    [],
-  );
-  const disabled = customEndpointModel(endpoint, "disabled");
-  expect(disabled.input).toEqual(["text"]);
-  expect(disabled.inputModalitiesKnown).toBe(true);
-  expect(modelAllowsTools(disabled)).toBe(false);
-  const inherited = customEndpointModel(endpoint, "inherited");
-  expect(inherited.input).toEqual(["text", "image"]);
-  expect(inherited.inputModalitiesKnown).toBe(true);
-  expect(modelAllowsTools(inherited)).toBe(true);
-  const enabled = customEndpointModel(
-    finalizeCustomEndpoint(
-      {
-        name: "Text Only",
-        baseUrl: "http://192.168.1.10:8080/v2",
-        models: "enabled",
-        vision: false,
-        modelOverrides: { enabled: { vision: "enabled" } },
-      },
-      [],
-    ),
-    "enabled",
-  );
-  expect(enabled.input).toEqual(["text", "image"]);
-  expect(enabled.inputModalitiesKnown).toBe(true);
 });
 
 test("registry applies per-provider model overrides and lists manual ids without /models", () => {
@@ -530,8 +468,6 @@ test("registry applies per-provider model overrides and lists manual ids without
           displayName: "A X",
           contextWindow: 512_000,
           supportedThinkingLevels: ["medium", "high"],
-          vision: "enabled",
-          toolCalling: "disabled",
         },
       },
     },
@@ -567,11 +503,9 @@ test("registry applies per-provider model overrides and lists manual ids without
     provider: endpointA.id,
     contextWindow: 512_000,
     maxTokens: DEFAULT_MAX_TOKENS,
-    input: ["text", "image"],
-    inputModalitiesKnown: true,
+    input: ["text"],
   });
   expect(getSupportedThinkingLevels(modelA)).toEqual(["medium", "high"]);
-  expect(modelAllowsTools(modelA)).toBe(false);
 
   const modelB = registry.resolveModelStrict(endpointB.id, "model-x");
   expect(modelB).toMatchObject({
@@ -583,7 +517,6 @@ test("registry applies per-provider model overrides and lists manual ids without
     input: ["text"],
   });
   expect(getSupportedThinkingLevels(modelB)).toEqual(["off", "minimal", "low", "medium", "high"]);
-  expect(modelAllowsTools(modelB)).toBe(true);
 
   const manual = registry.resolveModelStrict(endpointA.id, "manual-id");
   expect(manual).toMatchObject({
@@ -593,8 +526,6 @@ test("registry applies per-provider model overrides and lists manual ids without
     contextWindow: DEFAULT_CONTEXT_WINDOW,
     maxTokens: DEFAULT_MAX_TOKENS,
     input: ["text"],
-    supportsTools: true,
   });
-  expect(manual).not.toHaveProperty("inputModalitiesKnown");
   expect(getSupportedThinkingLevels(manual)).toEqual(["off", "minimal", "low", "medium", "high"]);
 });

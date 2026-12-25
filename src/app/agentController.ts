@@ -35,7 +35,6 @@ import { ProviderRegistry } from "../providers/providerRegistry";
 import { AgentSession, type RevertResult } from "../session/agentSession";
 import { pickGlobalSkillsFolder } from "../session/workspaceResources";
 import {
-  assertValidModelOverride,
   finalizeCustomEndpoint,
   normalizeOpenAIBaseUrl,
   parseCustomModelOverrides,
@@ -633,17 +632,14 @@ export class AgentController {
     const id = sanitizeModelId(modelId);
     if (!id) throw new Error("Enter a valid model id.");
     const normalized = parseCustomModelOverrides({ [id]: override })[id];
-    if (normalized) assertValidModelOverride(normalized);
     const modelOverrides: CustomModelOverrides = {
       ...endpoint.modelOverrides,
     };
     if (normalized) modelOverrides[id] = normalized;
     else delete modelOverrides[id];
-    const nextEndpoint: CustomEndpoint = {
-      ...endpoint,
-      ...(Object.keys(modelOverrides).length ? { modelOverrides } : {}),
-    };
-    if (!Object.keys(modelOverrides).length) delete nextEndpoint.modelOverrides;
+    const nextEndpoint: CustomEndpoint = { ...endpoint };
+    if (Object.keys(modelOverrides).length) nextEndpoint.modelOverrides = modelOverrides;
+    else delete nextEndpoint.modelOverrides;
     this.settings.update({
       customEndpoints: this.settings.value.customEndpoints.map((item) =>
         item.id === providerId ? nextEndpoint : item,
@@ -987,13 +983,9 @@ export class AgentController {
     if (!session) return;
     const { providerId, modelId, thinkingLevel } = session.model;
     const model = this.providers.resolveModel(providerId, modelId);
-    if (!model || isThinkingLevelSupported(model, thinkingLevel)) return;
     const resolution = resolveThinkingSelection(model, thinkingLevel);
-    throw new Error(
-      resolution.kind === "ok"
-        ? `Thinking level ${thinkingLevel} is not supported by ${model.name}.`
-        : resolution.notice,
-    );
+    if (resolution.kind === "ok") return;
+    throw new Error(resolution.notice);
   }
 
   async #requireProviderAuth(): Promise<void> {

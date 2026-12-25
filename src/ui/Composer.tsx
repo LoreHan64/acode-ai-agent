@@ -105,11 +105,10 @@ type Props = {
   }) => void;
 };
 
-type ComposerProps = Props & { handleRef?: Ref<ComposerHandle> };
+type ComposerProps = Props & { handleRef: Ref<ComposerHandle> };
 
 export function Composer(props: ComposerProps) {
-  const fallbackRef = useRef<ComposerHandle>(null);
-  const ref = props.handleRef ?? fallbackRef;
+  const ref = props.handleRef;
   const editor = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     if (!props.disabled && editor.current) return bindPromptKeyboard(editor.current);

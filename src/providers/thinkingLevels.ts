@@ -16,7 +16,7 @@ const THINKING_LABELS: Record<ModelThinkingLevel, string> = {
 };
 
 export function thinkingLevelLabel(level: ModelThinkingLevel): string {
-  return THINKING_LABELS[level] ?? level;
+  return THINKING_LABELS[level];
 }
 
 export function thinkingLevelsFor(

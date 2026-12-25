@@ -32,7 +32,6 @@ import type {
   WorkspaceInfo,
 } from "../core/types";
 import {
-  modelAllowsTools,
   parseCustomModelOverrides,
   parseModelIdList,
   isLoopbackUrl,
@@ -43,7 +42,6 @@ import {
 import { sanitizeModelId } from "../providers/customModels";
 import { providerDescriptors } from "../providers/providerRegistry";
 import {
-  isThinkingLevelSupported,
   resolveThinkingSelection,
   supportedThinkingLevelsFor,
   thinkingLevelLabel,
@@ -771,11 +769,6 @@ export function App({ controller, isTabActive, onActiveChatChange, inbox }: Prop
         {state.modelNotice && (
           <p class="model-notice" role="status">
             {state.modelNotice}
-          </p>
-        )}
-        {state.model && !modelAllowsTools(state.model) && (
-          <p class="model-notice" role="status">
-            Tool calling is disabled for {state.model.name}. Tools are not offered to this model.
           </p>
         )}
         <Composer
@@ -1933,7 +1926,6 @@ function SubagentModelsSheet({
           : `Inherited thinking level ${thinkingLevelLabel(requested)} is not supported by ${modelName}. Choose a supported thinking level for this subagent model: ${thinking.supported.map(thinkingLevelLabel).join(", ")}.`;
       }
     }
-    const toolsDisabled = Boolean(model && !modelAllowsTools(model));
     return {
       profile,
       info,
@@ -1946,13 +1938,11 @@ function SubagentModelsSheet({
       thinkingValue,
       thinkingNotice,
       thinkingError,
-      toolsDisabled,
     };
   };
   const profiles = Object.keys(SUBAGENT_PROFILE_INFO) as SubagentProfileId[];
   const statuses = profiles.map(profileStatus);
   const saveBlocked = statuses.some((status) => Boolean(status.thinkingError));
-  const hasInherited = statuses.some((status) => !status.config);
   const save = () => {
     if (saveBlocked) return;
     const next: SubagentModelSettings = {};
@@ -2002,12 +1992,6 @@ function SubagentModelsSheet({
                       Defaults to the main model. Custom choices apply only to newly created
                       subagents; running or resumed subagents keep their model.
                     </p>
-                    {hasInherited && state.model && !modelAllowsTools(state.model) && (
-                      <p class="custom-model-warning config-warning" role="alert">
-                        Tool calling is disabled for {state.model.name}. Subagents inheriting the
-                        main model will run without tools.
-                      </p>
-                    )}
                     {statuses.map((status) => {
                       const {
                         profile,
@@ -2020,7 +2004,6 @@ function SubagentModelsSheet({
                         thinkingValue,
                         thinkingNotice,
                         thinkingError,
-                        toolsDisabled,
                       } = status;
                       const staleLevel =
                         thinkingError &&
@@ -2089,12 +2072,6 @@ function SubagentModelsSheet({
                           {thinkingError && (
                             <p class="custom-model-error" role="alert">
                               {thinkingError}
-                            </p>
-                          )}
-                          {toolsDisabled && (
-                            <p class="custom-model-warning config-warning" role="alert">
-                              Tool calling is disabled for {modelName}. This subagent will run
-                              without tools.
                             </p>
                           )}
                           {config && (
@@ -2455,18 +2432,13 @@ function ConfigSheet({
   const providers = providerDescriptors(state.settings.customEndpoints);
   const provider = providers.find((item) => item.id === state.settings.providerId);
   const effortLevels = thinkingLevelsFor(state.model);
-  const thinkingStale = Boolean(
-    state.model && !isThinkingLevelSupported(state.model, state.settings.thinkingLevel),
-  );
-  const thinkingResolution =
-    state.model && thinkingStale
-      ? resolveThinkingSelection(state.model, state.settings.thinkingLevel)
-      : undefined;
+  const thinkingResolution = state.model
+    ? resolveThinkingSelection(state.model, state.settings.thinkingLevel)
+    : undefined;
   const thinkingNotice =
     thinkingResolution && thinkingResolution.kind !== "ok"
       ? thinkingResolution.notice
       : state.modelNotice;
-  const modelToolsOff = Boolean(state.model && !modelAllowsTools(state.model));
   const modelId = state.model?.id ?? state.settings.modelId;
   const modelName = state.model?.name ?? "Choose model";
   useEffect(() => {
@@ -2567,11 +2539,6 @@ function ConfigSheet({
                 {thinkingNotice && (
                   <p class="custom-model-error config-warning" role="alert">
                     {thinkingNotice}
-                  </p>
-                )}
-                {modelToolsOff && (
-                  <p class="custom-model-error config-warning" role="alert">
-                    Tool calling is disabled for this model. No tools are offered in requests.
                   </p>
                 )}
                 <div class="config-row">
@@ -2856,14 +2823,7 @@ function EndpointForm({
       .finally(() => setBusy(""));
   };
   const listedModels = parseModelIdList(models);
-  const configuredModels = [
-    ...new Set([
-      ...listedModels,
-      ...Object.keys(modelOverrides)
-        .map((id) => sanitizeModelId(id))
-        .filter((id): id is string => Boolean(id)),
-    ]),
-  ];
+  const configuredModels = [...new Set([...listedModels, ...Object.keys(modelOverrides)])];
   return (
     <form
       class="endpoint-form"

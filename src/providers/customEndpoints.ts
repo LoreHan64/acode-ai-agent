@@ -55,16 +55,12 @@ export const DEFAULT_MAX_TOKENS = 16_384;
 export const MAX_TOKEN_COUNT = 100_000_000;
 export const MAX_MODEL_ALIAS_LENGTH = 80;
 
-export type ModelTriState = "inherit" | "enabled" | "disabled";
-
 export type CustomModelOverride = {
   /** Local alias only; the provider model id remains the routing key. */
   displayName?: string;
   contextWindow?: number;
   /** Supported reasoning levels; an omitted value inherits the endpoint's capability. */
   supportedThinkingLevels?: ModelThinkingLevel[];
-  vision?: ModelTriState;
-  toolCalling?: ModelTriState;
 };
 
 export type CustomModelOverrides = Record<string, CustomModelOverride>;
@@ -217,10 +213,6 @@ function validTokenCount(value: unknown): value is number {
   return Number.isInteger(value) && (value as number) > 0 && (value as number) <= MAX_TOKEN_COUNT;
 }
 
-function normalizeTriState(value: unknown): ModelTriState | undefined {
-  return value === "inherit" || value === "enabled" || value === "disabled" ? value : undefined;
-}
-
 function normalizeThinkingLevels(value: unknown): ModelThinkingLevel[] | undefined {
   if (!Array.isArray(value)) return undefined;
   const selected = new Set(
@@ -255,10 +247,6 @@ export function parseCustomModelOverride(value: unknown): CustomModelOverride | 
   if (validTokenCount(record.contextWindow)) override.contextWindow = record.contextWindow;
   const levels = normalizeThinkingLevels(record.supportedThinkingLevels);
   if (levels) override.supportedThinkingLevels = levels;
-  const vision = normalizeTriState(record.vision);
-  if (vision) override.vision = vision;
-  const toolCalling = normalizeTriState(record.toolCalling);
-  if (toolCalling) override.toolCalling = toolCalling;
   return Object.keys(override).length ? override : undefined;
 }
 
@@ -282,11 +270,9 @@ export function assertValidModelOverride(override: CustomModelOverride): void {
 export function applyCustomEndpointModelOverride(
   endpoint: CustomEndpoint,
   model: Model<"openai-completions">,
-): Model<"openai-completions"> & { supportsTools: boolean; customThinkingLevels?: boolean } {
+): Model<"openai-completions"> & { customThinkingLevels?: boolean } {
   const override = endpoint.modelOverrides?.[model.id];
-  if (!override) return { ...model, supportsTools: true };
-  const vision =
-    override.vision === "enabled" ? true : override.vision === "disabled" ? false : endpoint.vision;
+  if (!override) return model;
   const levels = override.supportedThinkingLevels;
   const reasoning = levels ? levels.some((level) => level !== "off") : model.reasoning;
   let thinkingLevelMap: ThinkingLevelMap | undefined = model.thinkingLevelMap;
@@ -308,16 +294,9 @@ export function applyCustomEndpointModelOverride(
     contextWindow: override.contextWindow ?? model.contextWindow,
     reasoning,
     thinkingLevelMap,
-    input: vision ? ["text", "image"] : ["text"],
-    ...(override.vision !== undefined ? { inputModalitiesKnown: true } : {}),
     compat,
-    supportsTools: override.toolCalling !== "disabled",
     ...(levels ? { customThinkingLevels: true } : {}),
   };
-}
-
-export function modelAllowsTools(model: Model<any> | undefined): boolean {
-  return !model || (model as Model<any> & { supportsTools?: boolean }).supportsTools !== false;
 }
 
 export function sanitizeCustomEndpoint(
@@ -384,7 +363,6 @@ export function finalizeCustomEndpoint(
     draft.modelOverrides !== undefined
       ? parseCustomModelOverrides(draft.modelOverrides)
       : parseCustomModelOverrides(current?.modelOverrides);
-  for (const override of Object.values(sourceOverrides)) assertValidModelOverride(override);
   return {
     id,
     name,
